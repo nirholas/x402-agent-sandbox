@@ -72,12 +72,12 @@ export function railSummary(): string[] {
   const lines: string[] = [];
   lines.push(
     EVM_ENABLED
-      ? `  rail evm     ${EVM_NETWORK.padEnd(14)} USDC → ${EVM_PAY_TO}  (facilitator ${EVM_FACILITATOR})`
+      ? `  rail evm     ${String(EVM_NETWORK).padEnd(14)} USDC → ${EVM_PAY_TO}  (facilitator ${EVM_FACILITATOR})`
       : "  rail evm     disabled — PAY_TO_ADDRESS is not a 0x address",
   );
   lines.push(
     SOLANA_ENABLED
-      ? `  rail solana  ${SOLANA_NETWORK.padEnd(14)} USDC → ${SOLANA_PAY_TO}  (facilitator ${SOLANA_FACILITATOR})`
+      ? `  rail solana  ${String(SOLANA_NETWORK).padEnd(14)} USDC → ${SOLANA_PAY_TO}  (facilitator ${SOLANA_FACILITATOR})`
       : "  rail solana  disabled — SOLANA_PAY_TO_ADDRESS is not a base58 address",
   );
   if (EVM_PAY_TO === DEFAULT_EVM_PAY_TO || SOLANA_PAY_TO === DEFAULT_SOLANA_PAY_TO) {
