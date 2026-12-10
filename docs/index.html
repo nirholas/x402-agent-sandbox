@@ -3,8 +3,36 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>x402-agent-sandbox — a fake town for testing agent purchases</title>
-<meta name="description" content="A fake town on testnet — mock restaurant, hotel, and store implementing the x402 suite's exact contracts, so agent purchase code can be tested end to end for fractions of a cent.">
+<title>x402-agent-sandbox: a fake town for testing agent purchases over x402</title>
+<meta name="description" content="x402-agent-sandbox is a TypeScript Express server that plays a restaurant, hotel and store behind real x402 paywalls, so you can test an AI agent&#x27;s 402, pay and receipt flow with deterministic signed responses and $0.001 USDC payments on Base or Solana.">
+<link rel="canonical" href="https://nirholas.github.io/x402-agent-sandbox/">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="x402-agent-sandbox">
+<meta property="og:title" content="x402-agent-sandbox: a fake town for testing agent purchases over x402">
+<meta property="og:description" content="x402-agent-sandbox is a TypeScript Express server that plays a restaurant, hotel and store behind real x402 paywalls, so you can test an AI agent&#x27;s 402, pay and receipt flow with deterministic signed responses and $0.001 USDC payments on Base or Solana.">
+<meta property="og:url" content="https://nirholas.github.io/x402-agent-sandbox/">
+<meta property="og:image" content="https://nirholas.github.io/x402-agent-sandbox/og.svg">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="x402-agent-sandbox: a fake town for testing agent purchases over x402">
+<meta name="twitter:description" content="x402-agent-sandbox is a TypeScript Express server that plays a restaurant, hotel and store behind real x402 paywalls, so you can test an AI agent&#x27;s 402, pay and receipt flow with deterministic signed responses and $0.001 USDC payments on Base or Solana.">
+<meta name="twitter:image" content="https://nirholas.github.io/x402-agent-sandbox/og.svg">
+<script type="application/ld+json">{
+  "@context": "https://schema.org",
+  "@type": "SoftwareSourceCode",
+  "name": "x402-agent-sandbox",
+  "description": "x402-agent-sandbox is a TypeScript Express server that plays a restaurant, hotel and store behind real x402 paywalls, so you can test an AI agent's 402, pay and receipt flow with deterministic signed responses and $0.001 USDC payments on Base or Solana.",
+  "url": "https://nirholas.github.io/x402-agent-sandbox/",
+  "codeRepository": "https://github.com/nirholas/x402-agent-sandbox",
+  "programmingLanguage": "TypeScript",
+  "runtimePlatform": "Node.js",
+  "license": "https://www.apache.org/licenses/LICENSE-2.0",
+  "author": {
+    "@type": "Person",
+    "name": "nirholas",
+    "url": "https://github.com/nirholas"
+  }
+}</script>
 <style>
   :root {
     --accent: #0052ff;
@@ -74,9 +102,9 @@
     <div class="tablewrap"><table>
       <tr><th>Route</th><th>Price</th><th>What you get back</th></tr>
       <tr><td><code>GET /town</code></td><td class="price">free</td><td>Directory of the three merchants, their routes, prices, and what each one mirrors. Start here.</td></tr>
-      <tr><td><code>POST /restaurant/book</code></td><td class="price">$0.001</td><td>Signed reservation confirmation in the <a href="https://github.com/nirholas/x402-tablebook">x402-tablebook</a> schema — table, refund terms, cancel token, base64 ICS invite.</td></tr>
-      <tr><td><code>POST /hotel/book</code></td><td class="price">$0.001</td><td>Signed lodging confirmation — room, nightly + total price, refund terms, cancel token, base64 ICS invite.</td></tr>
-      <tr><td><code>POST /store/buy</code></td><td class="price">$0.001</td><td>Signed artifact in the <a href="https://github.com/nirholas/x402-storefront">x402-storefront</a> envelope — digital download URL + license, or order confirmation + fulfillment record.</td></tr>
+      <tr><td><code>POST /restaurant/book</code></td><td class="price">$0.001</td><td>Signed reservation confirmation in the <a href="https://github.com/nirholas/x402-tablebook">x402-tablebook</a> schema - table, refund terms, cancel token, base64 ICS invite.</td></tr>
+      <tr><td><code>POST /hotel/book</code></td><td class="price">$0.001</td><td>Signed lodging confirmation - room, nightly + total price, refund terms, cancel token, base64 ICS invite.</td></tr>
+      <tr><td><code>POST /store/buy</code></td><td class="price">$0.001</td><td>Signed artifact in the <a href="https://github.com/nirholas/x402-storefront">x402-storefront</a> envelope - digital download URL + license, or order confirmation + fulfillment record.</td></tr>
       <tr><td><code>reads &amp; cancels</code></td><td class="price">free</td><td><code>/restaurant/availability</code>, <code>/hotel/search</code>, <code>/store/catalog</code>, both cancel routes, <code>/store/download/:token</code>, <code>/verify</code>.</td></tr>
     </table></div>
   </section>
@@ -85,9 +113,9 @@
     <h2>How x402 works here</h2>
     <div class="flow">
       <div class="step"><span class="n">1 · 402</span><h3>Request</h3><p>Call a paid route. The server answers <code>402 Payment Required</code> with an <code>accepts</code> array holding both rails.</p></div>
-      <div class="step"><span class="n">2 · Sign</span><h3>Pay</h3><p>The 402 offers <strong>two rails</strong> — USDC on Base and USDC on Solana. Your client signs whichever one its wallet supports and retries with <code>X-PAYMENT</code>.</p></div>
+      <div class="step"><span class="n">2 · Sign</span><h3>Pay</h3><p>The 402 offers <strong>two rails</strong> - USDC on Base and USDC on Solana. Your client signs whichever one its wallet supports and retries with <code>X-PAYMENT</code>.</p></div>
       <div class="step"><span class="n">3 · Settle</span><h3>Verify</h3><p>That rail's facilitator verifies and settles on-chain. The server holds no key and pays no gas.</p></div>
-      <div class="step"><span class="n">4 · 200</span><h3>Artifact</h3><p>The signed confirmation arrives in the response body — the same shape the real merchant returns — with the receipt in <code>X-PAYMENT-RESPONSE</code>.</p></div>
+      <div class="step"><span class="n">4 · 200</span><h3>Artifact</h3><p>The signed confirmation arrives in the response body - the same shape the real merchant returns - with the receipt in <code>X-PAYMENT-RESPONSE</code>.</p></div>
     </div>
   </section>
 
@@ -96,7 +124,7 @@
     <pre>npm install &amp;&amp; npm run dev                    # the town on :4038, both rails live
 open http://localhost:4038/                   # human checkout demo
 
-# agent side — the whole flow, three paid calls, $0.003 total
+# agent side - the whole flow, three paid calls, $0.003 total
 PRIVATE_KEY=0xAgentWallet npx tsx examples/agent-client.ts</pre>
   </section>
 
@@ -107,7 +135,7 @@ PRIVATE_KEY=0xAgentWallet npx tsx examples/agent-client.ts</pre>
       <tr><td>EVM</td><td><code>base-sepolia</code> (default) · <code>base</code></td><td>USDC</td><td><code>0x40252CFDF8B20Ed757D61ff157719F33Ec332402</code></td><td><code>x402.org/facilitator</code></td></tr>
       <tr><td>Solana</td><td><code>solana</code> (default) · <code>solana-devnet</code></td><td>USDC</td><td><code>WwwuGbqHrwF5RG89KhUbmRWEvjnRH9k5kVM5p7T3WwW</code></td><td><code>facilitator.payai.network</code></td></tr>
     </table></div>
-    <p>Both entries appear in every 402. <strong>Pay in USDC on Base or Solana — your client picks the rail.</strong> Set <code>PAY_TO_ADDRESS</code> / <code>SOLANA_PAY_TO_ADDRESS</code> to receive the funds yourself.</p>
+    <p>Both entries appear in every 402. <strong>Pay in USDC on Base or Solana - your client picks the rail.</strong> Set <code>PAY_TO_ADDRESS</code> / <code>SOLANA_PAY_TO_ADDRESS</code> to receive the funds yourself.</p>
   </section>
   <section>
     <h2>What each merchant mirrors</h2>
@@ -117,18 +145,18 @@ PRIVATE_KEY=0xAgentWallet npx tsx examples/agent-client.ts</pre>
       <tr><td>The Sandbox Inn</td><td><code>/hotel/search</code> · <code>/hotel/book</code> · <code>/hotel/cancel/:id</code></td><td><a href="https://github.com/nirholas/x402-hotel-search">x402-hotel-search</a> offers + the suite lodging confirmation</td></tr>
       <tr><td>Sandbox Supply Co.</td><td><code>/store/catalog</code> · <code>/store/buy</code> · <code>/store/download/:token</code></td><td><a href="https://github.com/nirholas/x402-storefront">x402-storefront</a></td></tr>
     </table></div>
-    <p>Field for field, not just in spirit. Client code written against this sandbox ports 1:1 to the real services — change the base URL and the route prefix, nothing else.</p>
+    <p>Field for field, not just in spirit. Client code written against this sandbox ports 1:1 to the real services - change the base URL and the route prefix, nothing else.</p>
   </section>
 
   <section>
     <h2>Deterministic by design</h2>
-    <p>Confirmations are seeded by the request body. The same booking request always returns the same <code>reservationId</code>, the same <code>cancelToken</code>, and the same table or room assignment — only timestamps move. Assert on those fields in a test suite and they stay green; replay a failing conversation and it fails identically.</p>
+    <p>Confirmations are seeded by the request body. The same booking request always returns the same <code>reservationId</code>, the same <code>cancelToken</code>, and the same table or room assignment - only timestamps move. Assert on those fields in a test suite and they stay green; replay a failing conversation and it fails identically.</p>
   </section>
 
 
   <section class="links">
     <h2>Discovery</h2>
-    <p>Agents find this service via <a href="https://github.com/nirholas/x402-agent-sandbox/blob/main/skill.md">skill.md</a> and the machine-readable <a href="https://github.com/nirholas/x402-agent-sandbox/blob/main/public/.well-known/x402">/.well-known/x402</a> manifest — indexable by x402scan.com, the x402 Bazaar, and agentic.market. Questions: <a href="mailto:nichxbt@gmail.com">nichxbt@gmail.com</a>.</p>
+    <p>Agents find this service via <a href="https://github.com/nirholas/x402-agent-sandbox/blob/main/skill.md">skill.md</a> and the machine-readable <a href="https://github.com/nirholas/x402-agent-sandbox/blob/main/public/.well-known/x402">/.well-known/x402</a> manifest - indexable by x402scan.com, the x402 Bazaar, and agentic.market. Questions: <a href="mailto:nichxbt@gmail.com">nichxbt@gmail.com</a>.</p>
   </section>
 
   <footer>

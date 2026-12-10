@@ -11,7 +11,7 @@ cd x402-agent-sandbox
 npm install
 ```
 
-Node 18+ required.
+Node `^22.20.0 || >=24.5.0` required.
 
 ## 2. Configure
 

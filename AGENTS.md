@@ -4,38 +4,42 @@ Operating notes for AI coding agents (Claude Code, Codex, Cursor, Copilot and ot
 
 ## What this repository is
 
-A fake town on testnet - mock restaurant, hotel, and store implementing the suite's exact contracts, for end-to-end agent purchase testing
+x402-agent-sandbox is a TypeScript Express server that simulates a town (restaurant, hotel, store) behind a dual-rail x402 paywall (USDC on Base or Solana), for testing agent purchase flows. Three routes are paid at $0.001 each: `POST /restaurant/book`, `POST /hotel/book`, `POST /store/buy`. Everything else is free. Responses are deterministic (seeded from the request body) and signed with HMAC-SHA256. Inventory is fixture data; nothing is real.
 
 - Homepage: https://nirholas.github.io/x402-agent-sandbox/
 - Source: https://github.com/nirholas/x402-agent-sandbox
-- Primary language: TypeScript
+- Language: TypeScript, Node `^22.20.0 || >=24.5.0`, port 4038
 - License: Apache License 2.0 (see the LICENSE file)
 
 ## Repository layout
 
-- `docs/`
-- `examples/`
-- `public/`
-- `src/`
-- `README.md`
-- `LICENSE`
-- `package.json`
+- `src/server.ts`: Express app, price table, free and paid routes
+- `src/payments.ts`: dual-rail x402 paywall (per-rail facilitator; verifies and settles before the handler runs; Solana defaults to mainnet unless `SOLANA_NETWORK=devnet`)
+- `src/service.ts`: merchant logic, input validation, cancellation, store and verify
+- `src/town.ts`: fixture inventory and merchant directory; `src/seed.ts`: deterministic ids; `src/sign.ts`: HMAC signing and download tokens
+- `src/schemas.ts`: route output schemas copied into each 402; `src/ics.ts`: ICS invite builder
+- `public/`: browser checkout demo, `/.well-known/x402`, `favicon.svg`, `og.svg`; `docs/`: GitHub Pages site (legacy build from `main:/docs`)
+- `examples/`: agent client, curl and MCP walkthroughs; `plugins/`: Claude Code plugin and skill
+- `skill.md`, `openapi.json`, `llms.txt`, `llms-full.txt`: agent-facing docs, keep them in step with `src/`
+- `vendor/bigint-buffer`: patched dependency referenced from `package.json` overrides
 
 ## Setup
 
 ```bash
 npm install
+cp .env.example .env
 ```
 
 ## Commands
 
 | Task | Command |
 |---|---|
-| dev | `npm run dev` |
-| start | `npm start` |
+| dev server | `npm run dev` |
 | build | `npm run build` |
+| start built server | `npm start` |
+| example paid client | `PRIVATE_KEY=0x... npm run client` |
 
-Run the test and lint commands above before you consider a change finished. If a command fails on code you did not touch, say so in your report instead of silently skipping it.
+There is no test suite and no lint script. Run `npm run build` (tsc) before finishing a change. Keep response shapes identical to the real merchants they mirror, and keep every response's `sandbox` block.
 
 ## Conventions
 

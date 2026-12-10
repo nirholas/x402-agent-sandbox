@@ -1,160 +1,105 @@
 # x402-agent-sandbox
 
-> A fake town on testnet — mock restaurant, hotel, and store implementing the suite's exact contracts, for end-to-end agent purchase testing.
-
-![License](https://img.shields.io/badge/license-Apache--2.0-blue) ![x402](https://img.shields.io/badge/payments-x402-0052ff) ![USDC](https://img.shields.io/badge/asset-USDC-2775CA) ![Rails](https://img.shields.io/badge/rails-Base%20%2B%20Solana-9945FF)
-
-**Pay in USDC on Base or Solana — your client picks the rail.**
-
-Three sandbox merchants — **Chez Sandbox**, **The Sandbox Inn**, and **Sandbox Supply Co.** —
-speak the x402 suite's response contracts field for field. Rehearse an agent's whole
-book-a-table / book-a-room / buy-a-thing flow for **$0.003 a run**, then point the same code at
-the real merchants without changing a line of parsing.
-
-The payments are real x402: a genuine 402 challenge, a genuine signed USDC payment, a genuine
-facilitator settlement. What is fake is the inventory.
-
-## Why x402 for this
-
-A test double you can't pay is a test double that never exercises the interesting half of your
-code. Mocking the 402 handshake means mocking exactly the part most likely to break — payment
-selection, signing, retry, receipt parsing. Because x402 payments are per-request and cost a
-tenth of a cent on testnet, the sandbox can charge for real and still be free enough to run in
-CI. You test the payment path, not a stub of it.
+x402-agent-sandbox is a TypeScript Express server that plays a fake town (a restaurant, a hotel and a store) behind real x402 paywalls, so you can test an AI agent's whole 402, pay, retry and receipt-parsing path against responses that copy the x402 suite's merchant contracts. The payment flow is real: a genuine 402 challenge, a signed USDC payment, a facilitator settlement. The inventory is fixture data in `src/town.ts`: nothing is reserved, shipped or sold. Each of the three paid calls costs $0.001.
 
 ## Quickstart
 
 ```bash
 git clone https://github.com/nirholas/x402-agent-sandbox
 cd x402-agent-sandbox && npm install
-npm run dev                                          # the town on :4038, both rails live
+cp .env.example .env        # sets SOLANA_NETWORK=devnet, see "What the 402 asks for"
+npm run dev                 # the town on http://localhost:4038
 
-# agent side — the whole tour, three paid calls, $0.003 total
-# (Base Sepolia USDC faucet: https://faucet.circle.com)
+# agent side: three paid calls, $0.003 in total on Base Sepolia
+# (testnet USDC faucet: https://faucet.circle.com)
 PRIVATE_KEY=0xAgentWallet npm run client
 ```
 
-### Run the demo
-
-Open **http://localhost:4038/** for the human checkout page: three merchant cards, each wired to
-the drop-in payment modal. Connect Phantom to pay on Solana or an EVM wallet to pay on Base —
-the same 402 serves both — and the signed confirmation renders straight from the 200 body.
+Requires Node `^22.20.0 || >=24.5.0`. Open <http://localhost:4038/> for a human checkout page that pays through the `@three-ws/x402-payment-modal` (loaded from a CDN) with Phantom or an EVM wallet. `GET /town` returns the live directory of merchants, routes and prices.
 
 ## The town
 
 | Merchant | Routes | Mirrors |
 |---|---|---|
-| **Chez Sandbox** (restaurant) | `/restaurant/availability`, `/restaurant/book`, `/restaurant/cancel/:id` | [x402-tablebook](https://github.com/nirholas/x402-tablebook) |
-| **The Sandbox Inn** (hotel) | `/hotel/search`, `/hotel/book`, `/hotel/cancel/:id` | [x402-hotel-search](https://github.com/nirholas/x402-hotel-search) offers + the suite lodging confirmation |
-| **Sandbox Supply Co.** (store) | `/store/catalog`, `/store/buy`, `/store/download/:token` | [x402-storefront](https://github.com/nirholas/x402-storefront) |
+| Chez Sandbox (restaurant, 8 tables, open 17:00 to 22:00) | `GET /restaurant/availability`, `POST /restaurant/book`, `POST /restaurant/cancel/:id` | [x402-tablebook](https://github.com/nirholas/x402-tablebook) |
+| The Sandbox Inn (4 room types) | `GET /hotel/search`, `POST /hotel/book`, `POST /hotel/cancel/:id` | [x402-hotel-search](https://github.com/nirholas/x402-hotel-search) offers plus a tablebook-shaped lodging confirmation |
+| Sandbox Supply Co. (2 digital and 2 physical items) | `GET /store/catalog`, `POST /store/buy`, `GET /store/download/:token` | [x402-storefront](https://github.com/nirholas/x402-storefront) |
 
 ## API
 
 | Route | Price | What you get back |
 |---|---|---|
-| `GET /town` | free | Directory: merchants, routes, prices, what each mirrors. **Start here.** |
-| `POST /restaurant/book` | **$0.001** | Signed reservation confirmation — table, refund terms, cancel token, ledger entry, base64 ICS invite. |
-| `POST /hotel/book` | **$0.001** | Signed lodging confirmation — room, nightly + total price, refund terms, cancel token, ICS invite. |
-| `POST /store/buy` | **$0.001** | Signed artifact — digital download URL + license, or order confirmation + fulfillment record. |
-| `GET /restaurant/availability` | free | Open slots. *($0.001 at the real merchant.)* |
-| `GET /hotel/search` | free | Room offers. *($0.005 at the real merchant.)* |
-| `GET /store/catalog` | free | Items, prices, buy route. |
-| `POST /restaurant/cancel/:id` · `POST /hotel/cancel/:id` | free | Cancellation record + refund ledger entry, auth by `cancelToken`. |
-| `GET /store/download/:token` | free | Redeems a digital purchase. |
-| `POST /verify` | free | Check any signature this sandbox produced. |
+| `GET /town` | free | Directory of merchants, routes, prices and what each mirrors |
+| `POST /restaurant/book` | $0.001 | Signed reservation: table, refund terms, cancel token, ledger entry, base64 ICS invite. Body: `date` (YYYY-MM-DD), `time` (HH:MM), `party` (1 to 8), `name` |
+| `POST /hotel/book` | $0.001 | Signed lodging confirmation: room, nightly and total price, refund terms, cancel token, ICS. Body: `checkIn`, `checkOut`, `name`, optional `guests` (1 to 4), `roomType` |
+| `POST /store/buy` | $0.001 | Signed artifact: a time-limited download URL for digital items, or an order and fulfilment record for physical ones. Body: `sku`, optional `name`, `address`, `country` |
+| `GET /restaurant/availability`, `GET /hotel/search`, `GET /store/catalog` | free | Slots, room offers, items (priced at the real merchants, free here) |
+| `POST /restaurant/cancel/:id`, `POST /hotel/cancel/:id` | free | Signed cancellation record and refund or forfeit ledger entry |
+| `GET /store/download/:token` | free | The purchased file |
+| `POST /verify` | free | `{ valid, canonical }` for `{ payload, signature }` signed by this server |
 
-Every paid call returns its artifact in the same `201` body — the suite's iron rule, and the
-behaviour you are here to test against. Reads are free so exploring the town costs nothing;
-remember they are **not** free at the real merchants.
+Every paid call returns its artifact in the 201 body, and every response carries a `sandbox` block so a rehearsal cannot be mistaken for a real booking. Responses are deterministic: the same request body always yields the same ids, cancel token and table or room assignment, only timestamps change. Full reference: [docs/api.md](docs/api.md), [openapi.json](openapi.json), [skill.md](skill.md).
 
-Full reference: [docs/api.md](docs/api.md) · [openapi.json](openapi.json)
+## What the 402 asks for
 
-## Deterministic by design
+A paid route without an `X-PAYMENT` header returns `402` with an `accepts` array for both rails. Scheme `exact`, USDC with 6 decimals, so $0.001 is `1000` base units, `maxTimeoutSeconds` 60.
 
-Confirmations are seeded by the request body. The same booking request always returns the same
-ids, tokens, and assignments — only timestamps move:
+| Rail | Network | How to change | Facilitator (env) |
+|---|---|---|---|
+| EVM | `base-sepolia` by default | `NETWORK=base` for Base mainnet | `https://x402.org/facilitator` (`FACILITATOR_URL`) |
+| Solana | **`solana` (mainnet) when `SOLANA_NETWORK` is unset** | `SOLANA_NETWORK=devnet` gives `solana-devnet` | `https://facilitator.payai.network` (`SOLANA_FACILITATOR_URL`) |
 
-```ts
-const a = await book({ date: "2026-09-01", time: "19:00", party: 2, name: "Ada Lovelace" });
-const b = await book({ date: "2026-09-01", time: "19:00", party: 2, name: "Ada Lovelace" });
-a.reservationId === b.reservationId;   // true
-a.cancelToken   === b.cancelToken;     // true
-a.table.id      === b.table.id;        // true
-```
+Run without a `.env` file and the Solana entry in the 402 is mainnet USDC, even though this is a test fixture. The `.env.example` sets `SOLANA_NETWORK=devnet`, so copy it. The x402.org facilitator lists only test networks (checked 2026-12-10), which is why the Solana rail uses PayAI. A rail whose `payTo` address is not valid is left out of `accepts`.
 
-Assert on exact values in your test suite. Replay a failing conversation and it fails
-identically. No snapshot files full of random ids.
+## Configuration
 
-Every response also carries a `sandbox` block (`{environment: "sandbox", merchant, note}`) so a
-rehearsal can never be mistaken for a real booking.
+| Variable | Default | Effect |
+|---|---|---|
+| `PAY_TO_ADDRESS`, `SOLANA_PAY_TO_ADDRESS` | suite demo addresses | Where USDC goes. Set your own to receive it. |
+| `NETWORK`, `SOLANA_NETWORK` | `base-sepolia`, mainnet | See above |
+| `FACILITATOR_URL`, `SOLANA_FACILITATOR_URL` | see above | Per-rail facilitators |
+| `SOLANA_FEE_PAYER` | PayAI sponsor account | Pays the SOL fee, so a payer needs USDC only |
+| `SOLANA_RPC_URL` | public mainnet RPC | Used by `POST /api/x402-checkout` for the browser Solana flow |
+| `SIGNING_SECRET` | built-in dev secret | HMAC-SHA256 key for every `signature` and download token |
+| `DOWNLOAD_TTL_SECONDS` | `3600` | Lifetime of a digital download token |
+| `PORT` | `4038` | Listen port |
 
-## How x402 works
+## Known limitations
 
-1. Call a paid route → `402 Payment Required` with an `accepts` array listing **both rails**:
-   USDC on Base (EVM, EIP-3009) and USDC on Solana (SPL `transferChecked`).
-2. Your client picks whichever entry its wallet supports and signs that payment.
-3. Retry with the base64 `X-PAYMENT` header; the matching facilitator verifies and settles on-chain.
-4. `201` — artifact in the body, settlement receipt (`{rail, network, transaction, payer}`) in `X-PAYMENT-RESPONSE`.
+- **Payment settles before the request is validated.** The paywall verifies and settles, then the handler checks the body (`src/payments.ts`, `settle` then `next()`). A booking with a bad date, an hour outside opening time, a party that is too large, an unknown `sku`, a room that does not exist or an unsupported shipping country is charged $0.001 and then rejected with a 400, 404 or 409. Call the free availability, search and catalog routes first.
+- **Cancel tokens are not checked.** `POST /restaurant/cancel/:id` and `POST /hotel/cancel/:id` accept any non-empty `cancelToken` for an id that starts with `res_` or `htl_`, and the only state kept is an in-memory set of cancelled ids, cleared on restart. The sandbox does not remember bookings.
+- **`SIGNING_SECRET=` set to an empty string is accepted as the key.** `src/sign.ts` falls back to the dev secret only when the variable is unset, and `.env.example` ships the line empty, so a copied `.env` signs with an empty key. Set a real value, or delete the line.
+- **Refunds and holds are ledger text.** The "refundable hold" is the same $0.001 payment, and the cancellation record states a refund but nothing is sent back.
+- **Fixture inventory only**, no persistence beyond the in-memory cancelled set, and no automated tests.
 
-| rail | network (default) | mainnet | payTo | facilitator |
-|---|---|---|---|---|
-| EVM | `base-sepolia` | `NETWORK=base` | `PAY_TO_ADDRESS` | `FACILITATOR_URL` (default `https://x402.org/facilitator`) |
-| Solana | `solana` | `SOLANA_NETWORK=devnet` for testing | `SOLANA_PAY_TO_ADDRESS` | `SOLANA_FACILITATOR_URL` (default `https://facilitator.payai.network`) |
+## FAQ
 
-Both rails ship with the suite's public receive addresses pre-filled in `.env.example`, so
-`npm run dev` works with zero configuration. A rail with an invalid address is simply omitted
-from `accepts` — the service still runs on the other. A sandbox has no business on mainnet;
-keep `NETWORK=base-sepolia`.
+### What is x402-agent-sandbox for?
+Testing agent purchasing code. You get three merchants that answer with real 402 challenges and accept real testnet payments, with deterministic responses you can assert on, before pointing the same code at the real x402 suite services.
 
-## Human checkout
+### Does it spend real money?
+On `base-sepolia` and `solana-devnet` the USDC is test USDC. The Solana rail defaults to mainnet if `SOLANA_NETWORK` is unset, so set it to `devnet` (the example env file does) before paying from a funded wallet.
 
-`public/index.html` is a working checkout demo built on
-[`@three-ws/x402-payment-modal`](https://www.npmjs.com/package/@three-ws/x402-payment-modal),
-loaded from the CDN. Each merchant card is a `data-x402-endpoint` button; the modal reads the
-dual-rail 402, drives Phantom or an EVM wallet, and hands the artifact back on `x402:result`.
+### Why are the responses always the same?
+Ids, cancel tokens and assignments are derived from a SHA-256 of the route and canonical request body (`src/seed.ts`), so a failing run replays identically. Only timestamps and download expiry move.
 
-It also handles **SIWX re-entry** (sign in with your wallet once and a second purchase skips the
-prompt) and **client-side spending caps**, which is exactly the pattern a human-in-the-loop
-approval flow needs. The modal is a proprietary npm package by the same author — referenced via
-CDN and npm only, never vendored, so this repo stays Apache-2.0.
+### Which payment networks does it support?
+USDC on Base (`base-sepolia` default, `base`) through the x402.org facilitator, and USDC on Solana (`solana-devnet` or `solana`) through PayAI. The client chooses the rail.
 
-The Solana lane needs two small server endpoints (`POST /api/x402-checkout`) because Phantom
-signs serialized transactions rather than typed data; they are mounted from the package's
-Express adapter. The EVM lane needs nothing server-side.
+### Can I check a signature?
+Yes. `POST /verify` with `{ payload, signature }` recomputes the HMAC-SHA256 over the canonical JSON with the server's key. Offline checks need the same `SIGNING_SECRET`.
 
-## Real backend / API keys
+### How does an AI agent find the routes?
+`GET /town` lists merchants, routes and prices. `GET /skill.md` and `GET /.well-known/x402` describe them for agents, and [examples/mcp-tool.md](examples/mcp-tool.md) wraps the town as Claude tools.
 
-There isn't one, deliberately. The sandbox is self-contained — inventory, catalog, and
-availability are fixture data in `src/town.ts`, marked as such — so the demo runs with no keys
-and no network beyond the facilitator. Two envs matter:
+### Is it safe to run in production?
+It is a test target. The inventory is fake and the cancel route does not authenticate. If you expose it publicly, set your own `payTo` addresses, `SIGNING_SECRET` and `SOLANA_NETWORK`.
 
-- `SIGNING_SECRET` — the HMAC key behind every `signature` and every download token. Unset falls
-  back to an insecure dev default, which is fine for a sandbox.
-- `SOLANA_RPC_URL` — used by the browser checkout endpoints. The public RPC is heavily rate
-  limited; pass a dedicated one for anything beyond a demo.
+## Human checkout and docs
 
-## For AI agents
+`public/index.html` uses the drop-in `@three-ws/x402-payment-modal` from a CDN, with SIWX re-entry and client-side spending caps; the Solana lane calls `POST /api/x402-checkout` on this server. Site: **https://nirholas.github.io/x402-agent-sandbox/** ([tutorial](docs/tutorial.md), [API](docs/api.md), [agents](docs/agents.md), [curl walkthrough](examples/curl.md)). Part of the [x402 Suite](https://github.com/nirholas/x402-suite).
 
-- `GET /town` — the live directory, the first call any agent should make.
-- [`skill.md`](skill.md) — agent-facing capability sheet, served at `GET /skill.md`.
-- `GET /.well-known/x402` — machine-readable manifest ([source](public/.well-known/x402)) listing
-  both networks, output schemas, and a `mirrors` link per resource, in the format indexed by
-  [x402scan.com](https://x402scan.com), the x402 Bazaar, and [agentic.market](https://agentic.market).
-- MCP: [`examples/mcp-tool.md`](examples/mcp-tool.md) exposes the town as Claude tools with a
-  `claude_desktop_config.json` example. Or point
-  [x402-mcp-commerce](https://github.com/nirholas/x402-mcp-commerce) at this sandbox and
-  rehearse the entire suite toolbox at once.
-- Guide: [docs/agents.md](docs/agents.md).
-
-## Docs
-
-Site: **https://nirholas.github.io/x402-agent-sandbox/** — [tutorial](docs/tutorial.md) · [API](docs/api.md) · [agents](docs/agents.md) · [curl walkthrough](examples/curl.md)
-
-Part of the [x402 Suite](https://github.com/nirholas/x402-suite).
-
-## Support
-
-Questions, bugs, integration help: **nichxbt@gmail.com**
+Support: nichxbt@gmail.com
 
 ## License
 

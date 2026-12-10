@@ -1,7 +1,7 @@
 {
   "name": "x402-agent-sandbox",
   "version": "0.1.0",
-  "description": "A fake town on testnet — mock restaurant, hotel, and store implementing the suite's exact contracts, for end-to-end agent purchase testing",
+  "description": "Fake town (restaurant, hotel, store) behind real x402 paywalls for testing AI agent purchases with USDC on Base or Solana. Deterministic, signed responses.",
   "author": "nirholas <nichxbt@gmail.com>",
   "type": "module",
   "license": "Apache-2.0",
@@ -22,7 +22,11 @@
     "sandbox",
     "testnet",
     "mock-server",
-    "e2e-testing"
+    "e2e-testing",
+    "typescript",
+    "express",
+    "paywall",
+    "testing-sandbox"
   ],
   "main": "dist/server.js",
   "scripts": {
