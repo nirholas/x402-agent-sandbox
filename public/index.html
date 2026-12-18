@@ -141,9 +141,9 @@
 
   <section>
     <h2>What just happened</h2>
-    <p class="note">The button hit a paid route with no payment. The server answered <code>402</code> with an <code>accepts</code> array holding <strong>both rails</strong> — USDC on Base and USDC on Solana. The modal read that challenge, had your wallet sign the matching payment, and retried with <code>X-PAYMENT</code>. The facilitator verified and settled, and the signed confirmation came back in the <code>200</code> body with the receipt in <code>X-PAYMENT-RESPONSE</code>. Nothing was reserved, shipped, or charged beyond the micropayment.</p>
+    <p class="note">The button hit a paid route with no payment. The server answered <code>402</code> with an <code>accepts</code> array holding <strong>both rails</strong> — USDC on Base and USDC on Solana. The modal read that challenge, had your wallet sign the matching x402 v2 payment, and retried with it. The facilitator verified it, the route ran, and the payment settled only because the route succeeded (a rejected booking is not charged); the signed confirmation came back in the <code>201</code> body with the settlement receipt. Nothing was reserved, shipped, or charged beyond the micropayment.</p>
     <p class="note">The modal also remembers you via SIWX (sign-in-with-X) so a second purchase skips the wallet prompt, and it enforces spending caps client-side. It is a proprietary npm package loaded here from the CDN — see <a href="https://www.npmjs.com/package/@three-ws/x402-payment-modal">@three-ws/x402-payment-modal</a>.</p>
-    <p class="note">Agents skip the modal entirely: <code>GET /town</code> for the directory, then pay with <code>x402-fetch</code> or any x402 client. See <a href="https://github.com/nirholas/x402-agent-sandbox/blob/main/skill.md">skill.md</a> and <a href="/.well-known/x402">/.well-known/x402</a>.</p>
+    <p class="note">Agents skip the modal entirely: <code>GET /town</code> for the directory, then pay with <code>@x402/fetch</code> or any x402 v2 client. See <a href="https://github.com/nirholas/x402-agent-sandbox/blob/main/skill.md">skill.md</a> and <a href="/.well-known/x402">/.well-known/x402</a>.</p>
   </section>
 </div>
 

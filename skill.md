@@ -148,18 +148,23 @@ x402 protocol (HTTP 402). **Pay in USDC on Base or Solana — your client picks 
 
 Every paid route answers an unpaid request with one `402` whose `accepts` array lists both rails:
 
-| rail | network | asset | payTo | facilitator |
-|---|---|---|---|---|
-| EVM | `base-sepolia` (default) or `base` | USDC | `0x40252CFDF8B20Ed757D61ff157719F33Ec332402` | `https://x402.org/facilitator` |
-| Solana | `solana` (default) or `solana-devnet` | USDC | `WwwuGbqHrwF5RG89KhUbmRWEvjnRH9k5kVM5p7T3WwW` | `https://facilitator.payai.network` |
+| rail | network (CAIP-2) | asset | payTo |
+|---|---|---|---|
+| EVM | Base Sepolia `eip155:84532` (default) or Base `eip155:8453` | USDC | `0x40252CFDF8B20Ed757D61ff157719F33Ec332402` |
+| Solana | Solana Devnet `solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1` (default) or Solana `solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp` | USDC | `WwwuGbqHrwF5RG89KhUbmRWEvjnRH9k5kVM5p7T3WwW` |
+
+Both rails default to testnets; Solana follows the Base side. One facilitator settles both rails:
+`https://x402.org/facilitator` on testnets, `https://facilitator.payai.network` on mainnet.
 
 Flow: call the route → receive `402` with `accepts` → pick the entry your wallet supports → sign
 the USDC payment (EIP-3009 authorization on EVM, SPL `transferChecked` on Solana) → retry with
-the base64 `X-PAYMENT` header. The artifact comes back in the `201` body and the settlement
-receipt (`{rail, network, transaction, payer}`) in the `X-PAYMENT-RESPONSE` header.
+the base64 `PAYMENT-SIGNATURE` header (x402 v2; the challenge is also in the base64
+`PAYMENT-REQUIRED` header). The payment is settled only if the route answered below 400, so a
+rejected request is not charged. The artifact comes back in the `201` body and the settlement
+receipt (`{success, transaction, network, payer}`) in the `PAYMENT-RESPONSE` header.
 
-Pay with `x402-fetch` + `viem` (EVM), any x402 Solana client, or `@three-ws/x402-payment-modal`
-in a browser. At $0.001 a call on testnet, running your whole purchase flow end to end costs
+Pay with `@x402/fetch` + `ExactEvmScheme` and a `viem` wallet (EVM), `ExactSvmScheme` (Solana),
+or `@three-ws/x402-payment-modal` in a browser. At $0.001 a call on testnet, running your whole purchase flow end to end costs
 essentially nothing.
 
 ## Error codes

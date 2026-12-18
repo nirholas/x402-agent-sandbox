@@ -113,9 +113,9 @@
     <h2>How x402 works here</h2>
     <div class="flow">
       <div class="step"><span class="n">1 · 402</span><h3>Request</h3><p>Call a paid route. The server answers <code>402 Payment Required</code> with an <code>accepts</code> array holding both rails.</p></div>
-      <div class="step"><span class="n">2 · Sign</span><h3>Pay</h3><p>The 402 offers <strong>two rails</strong> - USDC on Base and USDC on Solana. Your client signs whichever one its wallet supports and retries with <code>X-PAYMENT</code>.</p></div>
-      <div class="step"><span class="n">3 · Settle</span><h3>Verify</h3><p>That rail's facilitator verifies and settles on-chain. The server holds no key and pays no gas.</p></div>
-      <div class="step"><span class="n">4 · 200</span><h3>Artifact</h3><p>The signed confirmation arrives in the response body - the same shape the real merchant returns - with the receipt in <code>X-PAYMENT-RESPONSE</code>.</p></div>
+      <div class="step"><span class="n">2 · Sign</span><h3>Pay</h3><p>The 402 offers <strong>two rails</strong> - USDC on Base and USDC on Solana. Your client signs whichever one its wallet supports and retries with <code>PAYMENT-SIGNATURE</code>.</p></div>
+      <div class="step"><span class="n">3 · Settle</span><h3>Verify</h3><p>The facilitator verifies the payment, the route runs, and the payment settles on-chain only if the route answered below 400. The server holds no key and pays no gas.</p></div>
+      <div class="step"><span class="n">4 · 200</span><h3>Artifact</h3><p>The signed confirmation arrives in the response body - the same shape the real merchant returns - with the receipt in <code>PAYMENT-RESPONSE</code>.</p></div>
     </div>
   </section>
 
@@ -131,11 +131,11 @@ PRIVATE_KEY=0xAgentWallet npx tsx examples/agent-client.ts</pre>
   <section>
     <h2>Payment rails</h2>
     <div class="tablewrap"><table>
-      <tr><th>Rail</th><th>Network</th><th>Asset</th><th>Pays to</th><th>Facilitator</th></tr>
-      <tr><td>EVM</td><td><code>base-sepolia</code> (default) · <code>base</code></td><td>USDC</td><td><code>0x40252CFDF8B20Ed757D61ff157719F33Ec332402</code></td><td><code>x402.org/facilitator</code></td></tr>
-      <tr><td>Solana</td><td><code>solana</code> (default) · <code>solana-devnet</code></td><td>USDC</td><td><code>WwwuGbqHrwF5RG89KhUbmRWEvjnRH9k5kVM5p7T3WwW</code></td><td><code>facilitator.payai.network</code></td></tr>
+      <tr><th>Rail</th><th>Network</th><th>Asset</th><th>Pays to</th></tr>
+      <tr><td>EVM</td><td>Base Sepolia <code>eip155:84532</code> (default) · Base <code>eip155:8453</code></td><td>USDC</td><td><code>0x40252CFDF8B20Ed757D61ff157719F33Ec332402</code></td></tr>
+      <tr><td>Solana</td><td>Solana Devnet <code>solana:EtWT…xqa1</code> (default) · Solana <code>solana:5eyk…KvdP</code></td><td>USDC</td><td><code>WwwuGbqHrwF5RG89KhUbmRWEvjnRH9k5kVM5p7T3WwW</code></td></tr>
     </table></div>
-    <p>Both entries appear in every 402. <strong>Pay in USDC on Base or Solana - your client picks the rail.</strong> Set <code>PAY_TO_ADDRESS</code> / <code>SOLANA_PAY_TO_ADDRESS</code> to receive the funds yourself.</p>
+    <p>Both entries appear in every 402, and both default to testnets. One facilitator settles both rails: <code>x402.org/facilitator</code> on testnets, <code>facilitator.payai.network</code> on mainnet. <strong>Pay in USDC on Base or Solana - your client picks the rail.</strong> Set <code>PAY_TO_ADDRESS</code> / <code>SOLANA_PAY_TO_ADDRESS</code> to receive the funds yourself.</p>
   </section>
   <section>
     <h2>What each merchant mirrors</h2>

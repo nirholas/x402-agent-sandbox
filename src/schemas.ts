@@ -1,6 +1,6 @@
 /**
  * Per-route invocation contracts published inside every x402 402 challenge as
- * `accepts[].outputSchema` — `input` tells an agent how to build the request
+ * the x402 v2 Bazaar discovery extension (`extensions.bazaar`) — `input` tells an agent how to build the request
  * (method, path/query params, JSON body fields), `output` is the JSON Schema of
  * the successful response body. An agent that has never seen this API can
  * therefore call it correctly straight from the challenge it just received.
@@ -11,7 +11,7 @@
  * standing in for a path parameter.
  */
 
-/** The `outputSchema` value carried by every accept entry of a paid route. */
+/** The schema pair published as `extensions.bazaar` in the 402 of a paid route. */
 export type RouteSchema = {
   /** How to invoke the route: HTTP method, parameters, request body fields. */
   input: Record<string, unknown>;

@@ -22,10 +22,11 @@ curl -i -X POST http://localhost:4038/restaurant/book \
 
 ```
 HTTP/1.1 402 Payment Required
+PAYMENT-REQUIRED: eyJ4NDAyVmVyc2lvbiI6Mi…   (base64 of the body below)
 Content-Type: application/json
 
 {
-  "x402Version": 1,
+  "x402Version": 2,
   "error": "Payment required — pay in USDC on Base or Solana; your client picks the rail.",
   "resource": {
     "url": "http://localhost:4038/restaurant/book",
@@ -35,43 +36,41 @@ Content-Type: application/json
   "accepts": [
     {
       "scheme": "exact",
-      "network": "base-sepolia",
-      "maxAmountRequired": "1000",          // $0.001 in 6-decimal USDC units
-      "resource": "http://localhost:4038/restaurant/book",
-      "mimeType": "application/json",
-      "payTo": "0x40252CFDF8B20Ed757D61ff157719F33Ec332402",
+      "network": "eip155:84532",      // Base Sepolia
+      "amount": "1000",            // $0.001 in 6-decimal USDC units
       "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+      "payTo": "0x40252CFDF8B20Ed757D61ff157719F33Ec332402",
       "maxTimeoutSeconds": 60,
       "extra": { "name": "USDC", "version": "2" }
     },
     {
       "scheme": "exact",
-      "network": "solana",
-      "maxAmountRequired": "1000",
+      "network": "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1",   // Solana Devnet
       "amount": "1000",
-      "resource": "http://localhost:4038/restaurant/book",
-      "mimeType": "application/json",
+      "asset": "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU",
       "payTo": "WwwuGbqHrwF5RG89KhUbmRWEvjnRH9k5kVM5p7T3WwW",
-      "asset": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
       "maxTimeoutSeconds": 60,
-      "extra": { "feePayer": "2wKupLR9q6wXYppw8Gr2NvWxKBUqm4PPJKkQfoxHDBg4", "name": "USDC", "decimals": 6 }
+      "extra": { "feePayer": "<the facilitator's fee payer>" }
     }
-  ]
+  ],
+  "extensions": {
+    "bazaar": { "info": { "input": { … }, "output": { … } }, "schema": { … } }
+  }
 }
 ```
 
-Two entries, two rails. Take whichever your wallet can sign — the server settles that one.
+Two entries, two rails (both testnets by default). Take whichever your wallet can sign. `extensions.bazaar` says how to call the route and what it returns.
 
 Just want to see the rails?
 
 ```bash
 curl -s -X POST http://localhost:4038/store/buy -H 'content-type: application/json' \
-  -d '{"sku":"sandbox-guide"}' | jq '.accepts[] | {network, payTo, asset, maxAmountRequired}'
+  -d '{"sku":"sandbox-guide"}' | jq '.accepts[] | {network, payTo, asset, amount}'
 ```
 
 ## 2. Pay
 
-The `X-PAYMENT` header is a base64 payment matching **one** entry of `accepts`: an EIP-3009
+The `PAYMENT-SIGNATURE` header is a base64 payment matching **one** entry of `accepts`: an EIP-3009
 `transferWithAuthorization` signature on the Base entry, or a signed SPL `transferChecked`
 transaction on the Solana entry. Signing either by hand is painful — use any x402 client:
 
@@ -79,22 +78,22 @@ transaction on the Solana entry. Signing either by hand is painful — use any x
 PRIVATE_KEY=0x… BASE_URL=http://localhost:4038 npx tsx examples/agent-client.ts
 ```
 
-(`x402-fetch` intercepts the 402, signs the payment with your wallet, and retries. For the
-Solana rail, use a Solana x402 client — or open `http://localhost:4038/` and let the payment
-modal drive Phantom.)
+(`@x402/fetch` intercepts the 402, signs the payment with your wallet, and retries. For the
+Solana rail, register `ExactSvmScheme` from `@x402/svm/exact/client` — or open
+`http://localhost:4038/` and let the payment modal drive Phantom.)
 
-## 3. Retry with X-PAYMENT → 201
+## 3. Retry with PAYMENT-SIGNATURE → 201
 
 ```bash
 curl -i -X POST http://localhost:4038/restaurant/book \
   -H 'Content-Type: application/json' \
-  -H "X-PAYMENT: $PAYMENT_B64" \
+  -H "PAYMENT-SIGNATURE: $PAYMENT_B64" \
   -d '{"date":"2026-09-01","time":"19:00","party":2,"name":"Ada Lovelace"}'
 ```
 
 ```
 HTTP/1.1 201 Created
-X-PAYMENT-RESPONSE: eyJzdWNjZXNzIjp0cnVlLCJyYWlsIjoiZXZtIiwi…
+PAYMENT-RESPONSE: eyJzdWNjZXNzIjp0cnVlLCJ0cmFuc2FjdGlvbiI6…
 
 {
   "reservationId": "res_1a2b3c4d5e6f",
@@ -109,8 +108,10 @@ X-PAYMENT-RESPONSE: eyJzdWNjZXNzIjp0cnVlLCJyYWlsIjoiZXZtIiwi…
 }
 ```
 
-The artifact is in the body. The receipt is in the header — base64 JSON:
-`{"success":true,"rail":"evm"|"solana","network":"…","transaction":"…","payer":"…"}`.
+The artifact is in the body. The receipt is in the header — base64 JSON, the facilitator's
+settlement result: `{"success":true,"transaction":"…","network":"eip155:84532","payer":"…"}`.
+The server verifies the payment, runs the route, and settles only if the route answered below
+400, so a rejected booking (400/404/409) costs nothing and carries no receipt.
 
 Decode it:
 

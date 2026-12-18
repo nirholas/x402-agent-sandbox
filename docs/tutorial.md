@@ -25,7 +25,7 @@ Every value already has a working default, so you can skip to step 3. The ones w
 PAY_TO_ADDRESS=0x40252CFDF8B20Ed757D61ff157719F33Ec332402        # EVM (Base) receive address
 SOLANA_PAY_TO_ADDRESS=WwwuGbqHrwF5RG89KhUbmRWEvjnRH9k5kVM5p7T3WwW  # Solana receive address
 NETWORK=base-sepolia                                              # keep a sandbox on testnet
-SOLANA_NETWORK=devnet
+# SOLANA_NETWORK=devnet                                           # unset, Solana follows NETWORK (Devnet)
 SIGNING_SECRET=                                                   # HMAC key for signatures
 ```
 
@@ -40,8 +40,9 @@ npm run dev
 
 ```
 x402-agent-sandbox — the fake town — listening on :4038
-  rail evm     base-sepolia   USDC → 0x40252CFDF8B20Ed757D61ff157719F33Ec332402  (facilitator https://x402.org/facilitator)
-  rail solana  solana-devnet  USDC → WwwuGbqHrwF5RG89KhUbmRWEvjnRH9k5kVM5p7T3WwW  (facilitator https://facilitator.payai.network)
+  rail evm     eip155:84532                             USDC → 0x40252CFDF8B20Ed757D61ff157719F33Ec332402
+  rail solana  solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1  USDC → WwwuGbqHrwF5RG89KhUbmRWEvjnRH9k5kVM5p7T3WwW
+  facilitator  https://x402.org/facilitator (both rails)
   paid routes:
     POST /restaurant/book  $0.001
     POST /hotel/book  $0.001
@@ -72,7 +73,10 @@ curl -i -X POST http://localhost:4038/restaurant/book \
 You get `402 Payment Required` with an `accepts` array holding **two** entries — USDC on Base
 and USDC on Solana — each describing exactly what to pay (amount in atomic units, network,
 asset address, `payTo`). That JSON *is* the x402 protocol. Your client picks the rail its
-wallet supports; the server settles whichever one comes back in `X-PAYMENT`.
+wallet supports and sends it back in `PAYMENT-SIGNATURE`. The server verifies it, runs the
+route, and settles only if the route answered below 400, so a rejected booking costs nothing.
+(Networks are CAIP-2 ids: `eip155:84532` is Base Sepolia, `solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1`
+is Solana Devnet. The same challenge is also in the base64 `PAYMENT-REQUIRED` header.)
 
 ## 6. Pay for it
 
@@ -85,8 +89,8 @@ PRIVATE_KEY=0xAgentWallet BASE_URL=http://localhost:4038 npm run client
 
 `examples/agent-client.ts` discovers the town, books a table, books a room, buys a digital item,
 redeems the download, cancels the table, and verifies a signature — three paid calls, $0.003.
-It uses `x402-fetch` with the selector pinned to the EVM entry, since a viem wallet cannot sign
-the Solana one.
+It uses `@x402/fetch` with only the EVM scheme registered, so it pays the EVM entry (a viem
+wallet cannot sign the Solana one).
 
 Prefer to click? Open **http://localhost:4038/** and use the drop-in payment modal. Connect
 Phantom to pay on Solana or an EVM wallet to pay on Base — the same 402 serves both.
@@ -115,8 +119,8 @@ That is x402-tablebook's confirmation, field for field, plus one extra `sandbox`
 can never mistake a rehearsal for the real thing. Keep `cancelToken` — it is the only way to
 cancel, and it is returned exactly once.
 
-The `X-PAYMENT-RESPONSE` header carries the receipt:
-`{"success":true,"rail":"evm","network":"base-sepolia","transaction":"0x…","payer":"0x…"}`.
+The `PAYMENT-RESPONSE` header carries the receipt:
+`{"success":true,"transaction":"0x…","network":"eip155:84532","payer":"0x…"}`.
 
 ## 8. Prove the determinism
 
@@ -162,6 +166,6 @@ URL and dropping the merchant prefix:
 | `POST {sandbox}/hotel/book` | the merchant's booking route |
 | `POST {sandbox}/store/buy` `{sku}` | `GET {storefront}/buy/:sku` |
 
-Request and response shapes do not change. What changes is that the money is real: set
-`NETWORK=base` on the client side, point `FACILITATOR_URL` at a mainnet facilitator, and give
-the agent a wallet with actual USDC and a spending cap.
+Request and response shapes do not change. What changes is that the money is real: the
+real services run on mainnet (`eip155:8453` and Solana mainnet), and you give the agent a wallet
+with actual USDC and a spending cap.

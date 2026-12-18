@@ -16,16 +16,16 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 import { privateKeyToAccount } from "viem/accounts";
-import { selectPaymentRequirements } from "x402/client";
-import { wrapFetchWithPayment } from "x402-fetch";
+import { ExactEvmScheme } from "@x402/evm/exact/client";
+import { wrapFetchWithPayment, x402Client } from "@x402/fetch";
 
 const BASE_URL = process.env.SANDBOX_URL || "http://localhost:4038";
 const account = privateKeyToAccount(process.env.PRIVATE_KEY as `0x${string}`);
 
-// The sandbox's 402 offers both rails; pin the EVM one for a viem wallet.
-const payFetch = wrapFetchWithPayment(fetch, account, undefined, (reqs) =>
-  selectPaymentRequirements(reqs, "base-sepolia", "exact"),
-);
+// The sandbox's 402 offers both rails; with only the EVM scheme registered,
+// the client pays the EVM one with the viem wallet.
+const client = new x402Client().register("eip155:*", new ExactEvmScheme(account));
+const payFetch = wrapFetchWithPayment(fetch, client);
 
 const post = (path: string, body: unknown) =>
   payFetch(`${BASE_URL}${path}`, {

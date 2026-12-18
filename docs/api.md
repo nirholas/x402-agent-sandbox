@@ -2,7 +2,7 @@
 
 Base URL: your deployment (default `http://localhost:4038`). Paid routes speak x402: an unpaid
 request returns `402` with `PaymentRequirements` listing **both** payment rails (USDC on Base
-and USDC on Solana); pay either and retry with `X-PAYMENT`.
+and USDC on Solana); pay either and retry with `PAYMENT-SIGNATURE`.
 Full machine-readable spec: [`openapi.json`](https://github.com/nirholas/x402-agent-sandbox/blob/main/openapi.json).
 
 Every response carries a `sandbox` block (`{environment: "sandbox", merchant, note}`) so a
@@ -20,8 +20,12 @@ The directory. Start every session here.
   "baseUrl": "http://localhost:4038",
   "payment": {
     "protocol": "x402",
+    "x402Version": 2,
     "note": "Pay in USDC on Base or Solana — your client picks the rail.",
-    "rails": ["base-sepolia | base", "solana | solana-devnet"],
+    "rails": [
+      { "rail": "evm", "network": "eip155:84532", "label": "Base Sepolia" },
+      { "rail": "solana", "network": "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1", "label": "Solana Devnet" }
+    ],
     "manifest": "http://localhost:4038/.well-known/x402"
   },
   "determinism": "Confirmations are seeded by the request body: the same booking request always returns the same ids, tokens, and assignments.",
@@ -325,11 +329,12 @@ call this; the EVM rail needs nothing equivalent.
 
 ## 402 shape (all paid routes)
 
-Dual-rail: `accepts` always lists **both** USDC on Base and USDC on Solana. Pay either one.
+Dual-rail: `accepts` lists USDC on Base and USDC on Solana (both testnets by default). Pay either one.
+The same object is sent base64-encoded in the `PAYMENT-REQUIRED` header.
 
 ```json
 {
-  "x402Version": 1,
+  "x402Version": 2,
   "error": "Payment required — pay in USDC on Base or Solana; your client picks the rail.",
   "resource": {
     "url": "http://localhost:4038/restaurant/book",
@@ -338,28 +343,32 @@ Dual-rail: `accepts` always lists **both** USDC on Base and USDC on Solana. Pay 
   },
   "accepts": [
     {
-      "scheme": "exact", "network": "base-sepolia", "maxAmountRequired": "1000",
-      "resource": "http://localhost:4038/restaurant/book",
-      "payTo": "0x40252CFDF8B20Ed757D61ff157719F33Ec332402",
+      "scheme": "exact", "network": "eip155:84532", "amount": "1000",
       "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+      "payTo": "0x40252CFDF8B20Ed757D61ff157719F33Ec332402",
       "maxTimeoutSeconds": 60, "extra": { "name": "USDC", "version": "2" }
     },
     {
-      "scheme": "exact", "network": "solana", "maxAmountRequired": "1000", "amount": "1000",
-      "resource": "http://localhost:4038/restaurant/book",
+      "scheme": "exact", "network": "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1", "amount": "1000",
+      "asset": "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU",
       "payTo": "WwwuGbqHrwF5RG89KhUbmRWEvjnRH9k5kVM5p7T3WwW",
-      "asset": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
       "maxTimeoutSeconds": 60,
-      "extra": { "feePayer": "2wKupLR9q6wXYppw8Gr2NvWxKBUqm4PPJKkQfoxHDBg4", "name": "USDC", "decimals": 6 }
+      "extra": { "feePayer": "<the facilitator's fee payer>" }
     }
-  ]
+  ],
+  "extensions": { "bazaar": { "info": { "input": { … }, "output": { … } }, "schema": { … } } }
 }
 ```
 
-Amounts are atomic units — USDC has 6 decimals, so `1000` is $0.001.
+Amounts are atomic units — USDC has 6 decimals, so `1000` is $0.001. Networks are CAIP-2:
+`eip155:84532` is Base Sepolia, `solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1` is Solana Devnet.
+The Solana `feePayer` comes from the facilitator's `/supported` list.
 
-On success the `201` carries the artifact in the body and the receipt in `X-PAYMENT-RESPONSE`
-(base64 JSON: `{success, rail, network, transaction, payer}`).
+Send the payment in the `PAYMENT-SIGNATURE` header. The payment is verified, the route runs,
+and the payment is settled only if the route answered below 400, so a `4xx` from a paid route
+is not charged. On success the `201` carries the artifact in the body and the receipt in
+`PAYMENT-RESPONSE` (base64 JSON, the facilitator's `SettleResponse`:
+`{success, transaction, network, payer}`).
 
 ## Error codes
 

@@ -46,31 +46,32 @@ Every paid call returns its artifact in the 201 body, and every response carries
 
 ## What the 402 asks for
 
-A paid route without an `X-PAYMENT` header returns `402` with an `accepts` array for both rails. Scheme `exact`, USDC with 6 decimals, so $0.001 is `1000` base units, `maxTimeoutSeconds` 60.
+A paid route without a `PAYMENT-SIGNATURE` header returns `402` with an x402 v2 `PaymentRequired` object (in the base64 `PAYMENT-REQUIRED` header and as the body) whose `accepts` array has an entry for both rails. Scheme `exact`, USDC with 6 decimals, so $0.001 is `"amount": "1000"` (atomic units), `maxTimeoutSeconds` 60. Networks are CAIP-2 ids. A v1 `X-PAYMENT` header gets a 402 asking for the upgrade.
 
-| Rail | Network | How to change | Facilitator (env) |
-|---|---|---|---|
-| EVM | `base-sepolia` by default | `NETWORK=base` for Base mainnet | `https://x402.org/facilitator` (`FACILITATOR_URL`) |
-| Solana | **`solana` (mainnet) when `SOLANA_NETWORK` is unset** | `SOLANA_NETWORK=devnet` gives `solana-devnet` | `https://facilitator.payai.network` (`SOLANA_FACILITATOR_URL`) |
+| Rail | Network (default) | How to change |
+|---|---|---|
+| EVM | Base Sepolia `eip155:84532` | `NETWORK=base` for Base mainnet (`eip155:8453`) |
+| Solana | Solana Devnet `solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1` (follows `NETWORK`) | `SOLANA_NETWORK=mainnet-beta`, or `NETWORK=base` moves both rails to mainnet |
 
-Run without a `.env` file and the Solana entry in the 402 is mainnet USDC, even though this is a test fixture. The `.env.example` sets `SOLANA_NETWORK=devnet`, so copy it. The x402.org facilitator lists only test networks (checked 2026-12-10), which is why the Solana rail uses PayAI. A rail whose `payTo` address is not valid is left out of `accepts`.
+Both rails default to testnets, with or without a `.env` file. One facilitator settles both rails (`FACILITATOR_URL`): `https://x402.org/facilitator` on testnets, `https://facilitator.payai.network` on mainnet. At startup the server reads the facilitator's `/supported` list and leaves out any rail it cannot settle; the Solana fee payer (`extra.feePayer`) also comes from that list, so a payer needs USDC only. A rail whose `payTo` address is not valid is left out of `accepts`.
+
+The payment is verified, the route runs, and the payment is settled only if the route answered below 400. The receipt (the facilitator's `SettleResponse`: `success`, `transaction`, `network`, `payer`) comes back in `PAYMENT-RESPONSE`.
 
 ## Configuration
 
 | Variable | Default | Effect |
 |---|---|---|
 | `PAY_TO_ADDRESS`, `SOLANA_PAY_TO_ADDRESS` | suite demo addresses | Where USDC goes. Set your own to receive it. |
-| `NETWORK`, `SOLANA_NETWORK` | `base-sepolia`, mainnet | See above |
-| `FACILITATOR_URL`, `SOLANA_FACILITATOR_URL` | see above | Per-rail facilitators |
-| `SOLANA_FEE_PAYER` | PayAI sponsor account | Pays the SOL fee, so a payer needs USDC only |
-| `SOLANA_RPC_URL` | public mainnet RPC | Used by `POST /api/x402-checkout` for the browser Solana flow |
+| `NETWORK`, `SOLANA_NETWORK` | `base-sepolia`; Solana follows `NETWORK` (Devnet) | See above. Accepts v1 names or CAIP-2 ids |
+| `FACILITATOR_URL` | x402.org on testnets, PayAI on mainnet | Verifies and settles both rails |
+| `SOLANA_RPC_URL` | public mainnet RPC | Used by `POST /api/x402-checkout` for the browser Solana flow on mainnet (Devnet uses the public Devnet RPC) |
 | `SIGNING_SECRET` | built-in dev secret | HMAC-SHA256 key for every `signature` and download token |
 | `DOWNLOAD_TTL_SECONDS` | `3600` | Lifetime of a digital download token |
 | `PORT` | `4038` | Listen port |
 
 ## Known limitations
 
-- **Payment settles before the request is validated.** The paywall verifies and settles, then the handler checks the body (`src/payments.ts`, `settle` then `next()`). A booking with a bad date, an hour outside opening time, a party that is too large, an unknown `sku`, a room that does not exist or an unsupported shipping country is charged $0.001 and then rejected with a 400, 404 or 409. Call the free availability, search and catalog routes first.
+- **A rejected request is not charged.** The paywall verifies the payment, the handler runs, and the payment is settled only if the handler answered below 400 (`src/payments.ts`, `settleOnSuccess`). A booking with a bad date, an hour outside opening time, a party that is too large, an unknown `sku`, a room that does not exist or an unsupported shipping country gets its 400, 404 or 409 without being charged. If settlement fails after the handler ran, the buyer gets a 402 instead of the confirmation.
 - **Cancel tokens are not checked.** `POST /restaurant/cancel/:id` and `POST /hotel/cancel/:id` accept any non-empty `cancelToken` for an id that starts with `res_` or `htl_`, and the only state kept is an in-memory set of cancelled ids, cleared on restart. The sandbox does not remember bookings.
 - **`SIGNING_SECRET=` set to an empty string is accepted as the key.** `src/sign.ts` falls back to the dev secret only when the variable is unset, and `.env.example` ships the line empty, so a copied `.env` signs with an empty key. Set a real value, or delete the line.
 - **Refunds and holds are ledger text.** The "refundable hold" is the same $0.001 payment, and the cancellation record states a refund but nothing is sent back.
@@ -82,13 +83,13 @@ Run without a `.env` file and the Solana entry in the 402 is mainnet USDC, even 
 Testing agent purchasing code. You get three merchants that answer with real 402 challenges and accept real testnet payments, with deterministic responses you can assert on, before pointing the same code at the real x402 suite services.
 
 ### Does it spend real money?
-On `base-sepolia` and `solana-devnet` the USDC is test USDC. The Solana rail defaults to mainnet if `SOLANA_NETWORK` is unset, so set it to `devnet` (the example env file does) before paying from a funded wallet.
+No. Both rails default to testnets (Base Sepolia and Solana Devnet), where the USDC is test USDC. Only `NETWORK=base` or `SOLANA_NETWORK=mainnet-beta` moves a rail to mainnet.
 
 ### Why are the responses always the same?
 Ids, cancel tokens and assignments are derived from a SHA-256 of the route and canonical request body (`src/seed.ts`), so a failing run replays identically. Only timestamps and download expiry move.
 
 ### Which payment networks does it support?
-USDC on Base (`base-sepolia` default, `base`) through the x402.org facilitator, and USDC on Solana (`solana-devnet` or `solana`) through PayAI. The client chooses the rail.
+USDC on Base (Base Sepolia `eip155:84532` by default, Base `eip155:8453`) and USDC on Solana (Solana Devnet by default, Solana mainnet), both settled by one x402 facilitator (x402.org on testnets, PayAI on mainnet). The client chooses the rail with any x402 v2 client.
 
 ### Can I check a signature?
 Yes. `POST /verify` with `{ payload, signature }` recomputes the HMAC-SHA256 over the canonical JSON with the server's key. Offline checks need the same `SIGNING_SECRET`.

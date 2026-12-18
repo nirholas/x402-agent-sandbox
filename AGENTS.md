@@ -14,7 +14,8 @@ x402-agent-sandbox is a TypeScript Express server that simulates a town (restaur
 ## Repository layout
 
 - `src/server.ts`: Express app, price table, free and paid routes
-- `src/payments.ts`: dual-rail x402 paywall (per-rail facilitator; verifies and settles before the handler runs; Solana defaults to mainnet unless `SOLANA_NETWORK=devnet`)
+- `src/payments.ts`: dual-rail x402 v2 paywall (one facilitator for both rails; verifies before the handler runs and settles after it, only on a status below 400; both rails default to testnets)
+- `src/x402.ts`: shared x402 v2 protocol layer on the official `@x402/*` packages (headers, CAIP-2 networks, facilitator, Bazaar extension); do not edit per repo
 - `src/service.ts`: merchant logic, input validation, cancellation, store and verify
 - `src/town.ts`: fixture inventory and merchant directory; `src/seed.ts`: deterministic ids; `src/sign.ts`: HMAC signing and download tokens
 - `src/schemas.ts`: route output schemas copied into each 402; `src/ics.ts`: ICS invite builder

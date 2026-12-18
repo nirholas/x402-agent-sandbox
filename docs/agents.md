@@ -10,7 +10,7 @@ Three things tell an agent everything it needs:
   capability sheet: endpoints, request/response schemas, error codes, payment details. Served
   live at `GET /skill.md`.
 - `GET /.well-known/x402` — the machine-readable manifest (`x402Version`, `resources[]` with
-  price, **both networks**, asset, `payTo` per rail, and an `outputSchema` per route, plus a
+  price, **both networks** (CAIP-2), asset, `payTo` per rail and the live `accepts`, plus a
   `mirrors` field pointing at the real service). This is the format indexed by
   [x402scan.com](https://x402scan.com), the x402 Bazaar, and
   [agentic.market](https://agentic.market).
@@ -20,25 +20,28 @@ Three things tell an agent everything it needs:
 **Pay in USDC on Base or Solana — your client picks the rail.** Every paid route answers an
 unpaid request with a single `402` whose `accepts` array carries both:
 
-| rail | network | asset | payTo | signs |
+| rail | network (CAIP-2) | asset | payTo | signs |
 |---|---|---|---|---|
-| EVM | `base-sepolia` (default) / `base` | USDC (`0x036C…CF7e` on Sepolia) | `0x40252CFDF8B20Ed757D61ff157719F33Ec332402` | EIP-3009 `transferWithAuthorization` |
-| Solana | `solana` (default) / `solana-devnet` | USDC (`EPjF…TDt1v`) | `WwwuGbqHrwF5RG89KhUbmRWEvjnRH9k5kVM5p7T3WwW` | SPL `transferChecked` |
+| EVM | Base Sepolia `eip155:84532` (default) / Base `eip155:8453` | USDC (`0x036C…CF7e` on Sepolia) | `0x40252CFDF8B20Ed757D61ff157719F33Ec332402` | EIP-3009 `transferWithAuthorization` |
+| Solana | Solana Devnet `solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1` (default) / Solana `solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp` | USDC (`4zMM…ncDU` on Devnet) | `WwwuGbqHrwF5RG89KhUbmRWEvjnRH9k5kVM5p7T3WwW` | SPL `transferChecked` |
 
-Verification and settlement go to that rail's facilitator (`FACILITATOR_URL` for EVM,
-`SOLANA_FACILITATOR_URL` for Solana) — the server never holds a key, and the Solana lane's
-sponsor pays the SOL fee, so a paying agent needs only USDC.
+Both rails default to testnets: Solana follows the Base side unless `SOLANA_NETWORK` is set.
+Verification and settlement go to one facilitator for both rails (`FACILITATOR_URL`; unset,
+`https://x402.org/facilitator` on testnets and `https://facilitator.payai.network` on mainnet).
+The server never holds a key. The Solana entry's `extra.feePayer` is the facilitator's fee
+payer, read from its `/supported` list, so a paying agent needs only USDC.
 
-Any x402 client works. With `x402-fetch` on the EVM rail:
+Any x402 v2 client works. With `@x402/fetch` on the EVM rail:
 
 ```ts
 import { privateKeyToAccount } from "viem/accounts";
-import { selectPaymentRequirements } from "x402/client";
-import { wrapFetchWithPayment } from "x402-fetch";
+import { ExactEvmScheme } from "@x402/evm/exact/client";
+import { decodePaymentResponseHeader } from "@x402/core/http";
+import { wrapFetchWithPayment, x402Client } from "@x402/fetch";
 
-// Pin the selector to the EVM entry — a viem wallet can't sign the Solana one.
-const payFetch = wrapFetchWithPayment(fetch, privateKeyToAccount(process.env.PRIVATE_KEY),
-  undefined, (reqs) => selectPaymentRequirements(reqs, "base-sepolia", "exact"));
+// Only the EVM scheme is registered, so the client pays the EVM entry.
+const client = new x402Client().register("eip155:*", new ExactEvmScheme(privateKeyToAccount(process.env.PRIVATE_KEY)));
+const payFetch = wrapFetchWithPayment(fetch, client);
 
 const res = await payFetch(`${BASE}/restaurant/book`, {
   method: "POST",
@@ -46,31 +49,35 @@ const res = await payFetch(`${BASE}/restaurant/book`, {
   body: JSON.stringify({ date: "2026-09-01", time: "19:00", party: 2, name: "Ada Lovelace" }),
 });
 const reservation = await res.json();                  // the artifact, in-response
-const receipt = res.headers.get("x-payment-response");  // base64 settlement receipt
+const receipt = decodePaymentResponseHeader(res.headers.get("PAYMENT-RESPONSE")!); // settlement receipt
 ```
 
-On the Solana rail, pick `accepts.find(a => a.network.startsWith("solana"))`, build and sign
-the SPL transfer to its `payTo` using `extra.feePayer` as fee payer, and send the same base64
-`X-PAYMENT` envelope. In a browser, `@three-ws/x402-payment-modal` does the whole Solana flow
-against this challenge with no wallet code — that is exactly what the demo page at `GET /` does.
+On the Solana rail, register `ExactSvmScheme` from `@x402/svm/exact/client` with a Solana
+signer for `"solana:*"`; it builds and signs the SPL transfer to `payTo` with `extra.feePayer`
+as fee payer and sends the same base64 `PAYMENT-SIGNATURE` envelope. In a browser,
+`@three-ws/x402-payment-modal` does the whole Solana flow against this challenge with no wallet
+code — that is what the demo page at `GET /` uses.
 
-The flow is identical on both rails: request → `402` + requirements → client signs a USDC
-payment → retry with `X-PAYMENT` → `201` with the artifact in the body and the receipt
-(`{rail, network, transaction, payer}`) in `X-PAYMENT-RESPONSE`.
+The flow is identical on both rails: request → `402` + requirements (body and base64
+`PAYMENT-REQUIRED` header) → client signs a USDC payment → retry with `PAYMENT-SIGNATURE` →
+the server verifies, runs the route, and settles only if it answered below 400 → `201` with the
+artifact in the body and the receipt (`{success, transaction, network, payer}`) in
+`PAYMENT-RESPONSE`. A rejected request (4xx) is not charged.
 
 ## Protocol version
 
-This service speaks **x402 v1**. The challenge body is
-`{ x402Version: 1, error, resource, accepts[] }`, and every `accepts[]` entry carries the
-route's invocation contract in `outputSchema` — `input` (HTTP method, path/query params, JSON
+This service speaks **x402 v2**. The challenge is
+`{ x402Version: 2, error, resource, accepts[], extensions }`, sent as the JSON body and
+base64-encoded in the `PAYMENT-REQUIRED` header. Networks are CAIP-2 ids. Each route's
+invocation contract is in `extensions.bazaar` — `input` (HTTP method, path/query params, JSON
 body fields) and `output` (JSON Schema of the success body) — so a client can build a correct
 call and validate the response straight from the 402 it just received, without fetching the
 OpenAPI document first.
 
-x402 **v2** moves those schemas to `extensions.bazaar.schema` and switches to CAIP-2 network
-ids. It is a planned future upgrade for [agentcash](https://agentcash.com) compatibility;
-switching today would break the `x402-fetch` clients shipped in `examples/`, so v1 remains the
-wire format until the ecosystem's clients speak both.
+x402 v1 clients (a v1 payload in an `X-PAYMENT` header) get a 402 that asks them to resend the
+payment in `PAYMENT-SIGNATURE`. The one exception is the demo page's payment modal
+(@three-ws/x402-payment-modal 1.2.x), which signs a v2 payload but sends it in `X-PAYMENT` and
+reads `X-PAYMENT-RESPONSE`: a v2 payload in that header is accepted and the receipt is mirrored.
 
 ## What you get back
 
